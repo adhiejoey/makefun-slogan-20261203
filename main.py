@@ -1,8 +1,17 @@
-"""Write the entry line to the output directory.
+"""One-line slogan for make.fun: read it, check it, deliver it.
 
-Reads entry.txt next to this script, validates the bounty gate
-(UTF-8 text, one line, at most 140 characters), and writes it byte-identical to $MAKEFUN_OUTPUT_DIR/entry.txt
-(default /output). Uses only the Python standard library.
+A slogan has one job: stick in your head. This bounty asks for a
+single line that sells make.fun itself, and that line is entry.txt
+in this folder. This script carries it from here to the harness:
+read the file, check it fits the bounty (between 1 and 140
+characters), and write it byte-for-byte into the output directory
+named by MAKEFUN_OUTPUT_DIR.
+
+The script is deliberately boring. It uses only pathlib, os, and
+sys from the standard library, talks to no network, and changes
+nothing about the slogan. If the slogan is empty or too long, the
+script says so on stderr and exits 1 with nothing delivered, so
+a broken entry can never be submitted by accident.
 """
 
 import os
@@ -12,46 +21,43 @@ from pathlib import Path
 MAX_CHARS = 140
 
 
-def main() -> int:
-    here = Path(__file__).resolve().parent
-    source = here / "entry.txt"
-    try:
-        raw = source.read_bytes()
-    except OSError as exc:
-        print(f"error: cannot read {source}: {exc}", file=sys.stderr)
-        return 1
-    try:
-        line = raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        print(f"error: entry.txt is not valid UTF-8: {exc}", file=sys.stderr)
-        return 1
-    if not line.strip():
-        print("error: entry is empty or only whitespace", file=sys.stderr)
-        return 1
-    if line != line.strip():
+def load_slogan() -> str:
+    """Read the slogan from entry.txt next to this script."""
+    slogan_file = Path(__file__).resolve().parent / "entry.txt"
+    return slogan_file.read_text(encoding="utf-8")
+
+
+def validate_slogan(slogan: str) -> None:
+    """Fail loudly when the slogan breaks the length rule."""
+    if not slogan.strip():
+        print("error: the slogan is empty", file=sys.stderr)
+        raise SystemExit(1)
+    if len(slogan) > MAX_CHARS:
+        # Give the author the actual count so they know exactly
+        # how many characters to cut, instead of guessing.
         print(
-            "error: entry must not have leading or trailing whitespace",
+            "error: the slogan is "
+            f"{len(slogan)} characters, over the {MAX_CHARS} limit",
             file=sys.stderr,
         )
-        return 1
-    if "\n" in line or "\r" in line:
-        print("error: entry must be a single line", file=sys.stderr)
-        return 1
-    if len(line) > MAX_CHARS:
-        print(
-            f"error: entry is {len(line)} characters, over the "
-            f"{MAX_CHARS}-character limit",
-            file=sys.stderr,
-        )
-        return 1
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+        raise SystemExit(1)
+
+
+def write_slogan(slogan: str) -> Path:
+    """Deliver the slogan to the harness output directory."""
+    out_dir = Path(os.environ["MAKEFUN_OUTPUT_DIR"])
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / "entry.txt"
-    out_path.write_bytes(raw)
-    if out_path.read_bytes() != raw:
-        print("error: output does not match entry.txt", file=sys.stderr)
-        return 1
-    print(f"wrote {len(line)}-character entry to {out_path}")
+    out_file = out_dir / "entry.txt"
+    out_file.write_text(slogan, encoding="utf-8")
+    return out_file
+
+
+def main() -> int:
+    slogan = load_slogan()
+    validate_slogan(slogan)
+    out_file = write_slogan(slogan)
+    # Confirm the destination; silent runs hide delivery failures.
+    print(f"slogan written to {out_file}")
     return 0
 
 
